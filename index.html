@@ -67,33 +67,7 @@
   </label>
 
 </div>
-<h2>Audio alerts</h2>
 
-<div class="setting">
-  <label>
-    <input type="checkbox" id="ttsMode" checked>
-    Spoken alerts (TTS)
-  </label>
-</div>
-
-<div class="setting">
-  <label>
-    <input type="checkbox" id="beepMode" checked>
-    Sound effects (beeps)
-  </label>
-</div>
-
-<div class="setting">
-  <label>
-    <input type="checkbox" id="muteAllMode">
-    Mute all
-  </label>
-</div>
-
-<p class="note">
-  These settings control spoken alerts and sound effects in both the
-  noise meter and lesson timer.
-</p>
 <div id="link">Connecting to the viewer...</div>
 <div id="status">Idle</div>
 <div id="preview"></div>
@@ -151,80 +125,11 @@ let recognition = null;
 let wanted = false;     // should the mic be running?
 let linked = false;     // has the viewer acknowledged us?
 let noiseTimer = null;
-let noiseStream = null;
 let noiseContext = null;
 let noiseAnalyser = null;
 let noiseData = null;
 let noiseRecordingActive = false;
-
-/* ---------- Shared audio alert settings ---------- */
-
-const AUDIO_STORE_KEY = 'classroomAudioSettings';
-
-let audioSettings = {
-  tts: true,
-  beeps: true
-};
-
-function loadAudioSettings() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(AUDIO_STORE_KEY));
-
-    if (saved && typeof saved === 'object') {
-      audioSettings.tts = saved.tts !== false;
-      audioSettings.beeps = saved.beeps !== false;
-    }
-  } catch (e) {}
-}
-
-function saveAudioSettings() {
-  try {
-    localStorage.setItem(
-      AUDIO_STORE_KEY,
-      JSON.stringify(audioSettings)
-    );
-  } catch (e) {}
-}
-
-function writeAudioControls() {
-  el('ttsMode').checked = audioSettings.tts;
-  el('beepMode').checked = audioSettings.beeps;
-  el('muteAllMode').checked =
-    !audioSettings.tts && !audioSettings.beeps;
-}
-
-function sendAudioSettings() {
-  toViewer({
-    type: 'audioSettings',
-    settings: audioSettings
-  });
-}
-
-function changeAudioSettings() {
-  audioSettings.tts = el('ttsMode').checked;
-  audioSettings.beeps = el('beepMode').checked;
-
-  saveAudioSettings();
-  writeAudioControls();
-  sendAudioSettings();
-}
-
-el('ttsMode').addEventListener('change', changeAudioSettings);
-el('beepMode').addEventListener('change', changeAudioSettings);
-
-el('muteAllMode').addEventListener('change', function () {
-  const mute = el('muteAllMode').checked;
-
-  audioSettings.tts = !mute;
-  audioSettings.beeps = !mute;
-
-  saveAudioSettings();
-  writeAudioControls();
-  sendAudioSettings();
-});
-
-loadAudioSettings();
-writeAudioControls();
+let noiseWarmupUntil = 0;
 
 function setNoiseRecording(active) {
   if (active === noiseRecordingActive) return;
@@ -348,10 +253,10 @@ async function startNoiseMonitoring() {
 
   try {
 
-    noiseStream =
-  await navigator.mediaDevices.getUserMedia({
-    audio: true
-  });
+    const stream =
+      await navigator.mediaDevices.getUserMedia({
+        audio: true
+      });
 
     noiseContext =
       new (
@@ -360,9 +265,9 @@ async function startNoiseMonitoring() {
       )();
 
     const source =
-  noiseContext.createMediaStreamSource(
-    noiseStream
-  );
+      noiseContext.createMediaStreamSource(
+        stream
+      );
 
     noiseAnalyser =
       noiseContext.createAnalyser();
@@ -376,6 +281,11 @@ async function startNoiseMonitoring() {
         noiseAnalyser.fftSize
       );
 
+    // Ignore microphone startup transients before sending any readings to the viewer.
+    // This prevents a brief analyser/microphone spike from triggering a false MAX alert
+    // or contaminating the recorded class-session statistics.
+    noiseWarmupUntil = Date.now() + 2500;
+
     if (noiseTimer) {
       clearInterval(noiseTimer);
     }
@@ -383,6 +293,9 @@ async function startNoiseMonitoring() {
     noiseTimer = setInterval(function () {
 
       if (!noiseAnalyser) return;
+
+      // Discard the first 2.5 seconds of samples after the mic is opened.
+      if (Date.now() < noiseWarmupUntil) return;
 
       noiseAnalyser.getByteTimeDomainData(
         noiseData
@@ -559,16 +472,6 @@ function stop() {
 
 }
 
-if (noiseStream) {
-
-  noiseStream.getTracks().forEach(function(track) {
-    track.stop();
-  });
-
-  noiseStream = null;
-
-}
-
 if (noiseContext) {
 
   noiseContext.close();
@@ -579,6 +482,7 @@ if (noiseContext) {
 
 noiseAnalyser = null;
 noiseData = null;
+noiseWarmupUntil = 0;
   setStatus('Paused');
 
   toViewer({
@@ -613,21 +517,10 @@ window.addEventListener('message', function (e) {
   if (e.source !== window.opener) return;
   const d = e.data || {};
   if (d.type === 'ack') {
-  linked = true;
-  setLink('Connected to viewer', true);
-  sendSettings(false);
-  sendAudioSettings();
-}
-
-else if (d.type === 'audioSettings') {
-  const s = d.settings || {};
-
-  audioSettings.tts = s.tts !== false;
-  audioSettings.beeps = s.beeps !== false;
-
-  saveAudioSettings();
-  writeAudioControls();
-}
+    linked = true;
+    setLink('Connected to viewer', true);
+    sendSettings(false);                  // apply saved settings straight away
+  }
   else if (d.type === 'pause') stop();
   else if (d.type === 'resume') start();
 });
