@@ -124,6 +124,9 @@ const el = function (id) { return document.getElementById(id); };
 let recognition = null;
 let wanted = false;     // should the mic be running?
 let linked = false;     // has the viewer acknowledged us?
+// Start time for the current deliberate microphone session.
+// It is preserved when Chrome automatically restarts speech recognition.
+let recordingSessionStartedAt = null;
 let noiseTimer = null;
 let noiseContext = null;
 let noiseAnalyser = null;
@@ -368,7 +371,12 @@ function start() {
   }
   if (recognition) return;
   wanted = true;
-  setNoiseRecording(el('noiseRecordMode').checked);
+
+if (!recordingSessionStartedAt) {
+  recordingSessionStartedAt = Date.now();
+}
+
+setNoiseRecording(el('noiseRecordMode').checked);
 
   recognition = new SR();
   recognition.continuous = true;
@@ -380,9 +388,10 @@ function start() {
   setStatus('Listening...');
 
   toViewer({
-    type: 'status',
-    state: 'listening'
-  });
+  type: 'transcript',
+  text: finalText,
+  timestamp: Date.now()
+});
 
   if (!noiseTimer) {
     startNoiseMonitoring();
@@ -490,15 +499,14 @@ noiseWarmupUntil = 0;
     state: 'paused'
   });
 
-  if (
-  el('transcriptMode').checked
-) {
-
+  if (el('transcriptMode').checked) {
   toViewer({
-    type: 'saveTranscript'
+    type: 'saveTranscript',
+    sessionStartedAt: recordingSessionStartedAt
   });
-
 }
+
+recordingSessionStartedAt = null;
 }
 
 
