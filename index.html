@@ -258,6 +258,7 @@ async function startNoiseMonitoring() {
 
     const stream =
       await navigator.mediaDevices.getUserMedia({
+        console.log('DIAGNOSTIC: Microphone stream acquired');
         audio: true
       });
 
@@ -329,6 +330,8 @@ async function startNoiseMonitoring() {
           Math.round(rms * 300)
         );
 
+      console.log('DIAGNOSTIC: Sending noise level', level);
+
       toViewer({
         type: 'noiseLevel',
         level: level
@@ -343,6 +346,7 @@ async function startNoiseMonitoring() {
       'Noise monitor error',
       err
     );
+  console.error('DIAGNOSTIC: Noise monitoring failed', err);
 
   }
 
