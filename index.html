@@ -383,15 +383,10 @@ setNoiseRecording(el('noiseRecordMode').checked);
   recognition.interimResults = true;
   recognition.lang = 'en-GB';
 
-  recognition.onstart = function () {
+  
+recognition.onstart = function () {
 
   setStatus('Listening...');
-
-  toViewer({
-  type: 'transcript',
-  text: finalText,
-  timestamp: Date.now()
-});
 
   if (!noiseTimer) {
     startNoiseMonitoring();
