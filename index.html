@@ -386,10 +386,15 @@ setNoiseRecording(el('noiseRecordMode').checked);
   
 recognition.onstart = function () {
 
+  console.log('DIAGNOSTIC: Speech recognition started');
+
   setStatus('Listening...');
 
   if (!noiseTimer) {
+    console.log('DIAGNOSTIC: Starting noise monitoring');
     startNoiseMonitoring();
+  } else {
+    console.log('DIAGNOSTIC: Noise timer already exists', noiseTimer);
   }
 
 };
